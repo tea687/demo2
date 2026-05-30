@@ -1,0 +1,1306 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>如厕记录</title>
+  <meta name="description" content="日历式如厕次数记录应用 — 追踪大便和小便次数，可视化统计趋势">
+  <meta name="theme-color" content="#6366F1">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="如厕记录">
+  <meta name="format-detection" content="telephone=no">
+  <link rel="manifest" href="/manifest.json">
+  <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png">
+  <link rel="icon" type="image/png" sizes="512x512" href="/icons/icon-512.png">
+  <link rel="apple-touch-icon" href="/icons/icon-192.png">
+  <link rel="apple-touch-icon" sizes="512x512" href="/icons/icon-512.png">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <style>
+    /* ============================================
+       Design System — 2026 Premium Health Tracker
+       ============================================ */
+    :root {
+      /* Brand */
+      --color-primary: #6366F1;
+      --color-primary-hover: #4F46E5;
+      --color-primary-light: #EEF2FF;
+      --color-secondary: #8B5CF6;
+      --color-success: #10B981;
+      --color-success-light: #ECFDF5;
+
+      /* Semantic — Stool (warm dark brown, earth) vs Urine (amber gold, sun) */
+      /* WCAG AA: #78350F on white = 8.9:1 ✅ | #B45309 on white = 4.95:1 ✅ */
+      --color-stool: #78350F;
+      --color-stool-bg: #FED7AA;
+      --color-stool-hover: #92400E;
+      --color-urine: #B45309;
+      --color-urine-bg: #FDE68A;
+      --color-urine-hover: #D97706;
+      --color-danger: #EF4444;
+      --color-danger-light: #FEF2F2;
+
+      /* Surfaces */
+      --bg-app: #F1F5F9;
+      --bg-card: #FFFFFF;
+      --bg-hover: #F8FAFC;
+      --bg-subtle: #F1F5F9;
+
+      /* Text */
+      --text-primary: #0F172A;
+      --text-secondary: #64748B;
+      --text-tertiary: #94A3B8;
+      --text-inverse: #FFFFFF;
+
+      /* Borders */
+      --border-light: #E2E8F0;
+      --border-default: #CBD5E1;
+
+      /* Elevation */
+      --shadow-xs: 0 1px 2px rgba(0,0,0,0.04);
+      --shadow-sm: 0 1px 3px rgba(0,0,0,0.06), 0 1px 2px rgba(0,0,0,0.04);
+      --shadow-md: 0 4px 6px rgba(0,0,0,0.04), 0 2px 4px rgba(0,0,0,0.04);
+      --shadow-lg: 0 10px 15px rgba(0,0,0,0.05), 0 4px 6px rgba(0,0,0,0.04);
+      --shadow-xl: 0 20px 25px rgba(0,0,0,0.06), 0 8px 10px rgba(0,0,0,0.04);
+
+      /* Radii */
+      --radius-xs: 6px;
+      --radius-sm: 8px;
+      --radius-md: 12px;
+      --radius-lg: 16px;
+      --radius-xl: 20px;
+      --radius-full: 9999px;
+
+      /* Typography */
+      --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", "PingFang SC", "Microsoft YaHei", sans-serif;
+      --font-mono: "SF Mono", "Fira Code", "Fira Mono", "Roboto Mono", monospace;
+
+      /* Motion */
+      --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+      --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+      --duration-fast: 150ms;
+      --duration-normal: 200ms;
+      --duration-slow: 300ms;
+    }
+
+    /* ============================================
+       Reset & Base
+       ============================================ */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: var(--font);
+      background: var(--bg-app);
+      color: var(--text-primary);
+      min-height: 100vh;
+      -webkit-tap-highlight-color: transparent;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+      line-height: 1.5;
+    }
+
+    /* ============================================
+       App Shell
+       ============================================ */
+    .app {
+      max-width: 1024px;
+      margin: 0 auto;
+      padding: 20px 24px;
+      animation: fadeIn var(--duration-slow) var(--ease-out);
+    }
+
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+    @keyframes slideUp { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: translateY(0); } }
+    @keyframes scaleIn { from { opacity: 0; transform: scale(0.95); } to { opacity: 1; transform: scale(1); } }
+
+    /* ============================================
+       Header — Minimalist with Glass Feel
+       ============================================ */
+    .header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 16px 20px;
+      margin-bottom: 20px;
+      background: var(--bg-card);
+      border: 1px solid var(--border-light);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-sm);
+      gap: 12px;
+      flex-wrap: wrap;
+      animation: slideUp 0.4s var(--ease-out) both;
+    }
+
+    .header-brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .header-logo {
+      width: 36px; height: 36px;
+      border-radius: var(--radius-sm);
+      background: linear-gradient(135deg, var(--color-primary), var(--color-secondary));
+      display: flex; align-items: center; justify-content: center;
+      font-size: 18px;
+    }
+
+    .header h1 {
+      font-size: 18px;
+      font-weight: 700;
+      color: var(--text-primary);
+      letter-spacing: -0.3px;
+      white-space: nowrap;
+    }
+
+    .month-nav {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      background: var(--bg-subtle);
+      border-radius: var(--radius-full);
+      padding: 4px;
+    }
+
+    .month-nav #monthLabel {
+      font-weight: 600;
+      font-size: 14px;
+      min-width: 100px;
+      text-align: center;
+      color: var(--text-primary);
+      padding: 0 4px;
+    }
+
+    /* ============================================
+       Buttons — Refined Interactions
+       ============================================ */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      border: none;
+      cursor: pointer;
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 500;
+      border-radius: var(--radius-xs);
+      padding: 7px 14px;
+      background: var(--bg-subtle);
+      color: var(--text-primary);
+      transition: all var(--duration-fast) var(--ease-out);
+      position: relative;
+      overflow: hidden;
+      white-space: nowrap;
+    }
+    .btn:hover { background: #E2E8F0; }
+    .btn:active { transform: scale(0.97); }
+    .btn:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+
+    .btn-icon {
+      width: 34px; height: 34px; min-width: 34px;
+      padding: 0;
+      border-radius: 50%;
+      font-size: 14px;
+      background: transparent;
+      color: var(--text-secondary);
+    }
+    .btn-icon:hover { background: var(--bg-hover); color: var(--text-primary); }
+    .btn-icon:active { transform: scale(0.92); }
+
+    .btn-primary {
+      background: linear-gradient(135deg, var(--color-primary), var(--color-secondary));
+      color: var(--text-inverse);
+      font-weight: 600;
+      box-shadow: 0 2px 8px rgba(99,102,241,0.25);
+    }
+    .btn-primary:hover { box-shadow: 0 4px 12px rgba(99,102,241,0.35); transform: translateY(-1px); }
+    .btn-primary:active { transform: scale(0.97) translateY(0); box-shadow: 0 1px 4px rgba(99,102,241,0.2); }
+
+    .btn-export {
+      background: var(--bg-card);
+      color: var(--text-secondary);
+      border: 1px solid var(--border-light);
+      font-size: 12px;
+      font-weight: 500;
+      border-radius: var(--radius-full);
+      padding: 6px 14px;
+    }
+    .btn-export:hover { border-color: var(--border-default); color: var(--text-primary); background: var(--bg-hover); }
+
+    .btn-record {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      min-height: 46px;
+      padding: 10px 16px;
+      font-weight: 600;
+      font-size: 14px;
+      width: 100%;
+      border: none;
+      border-radius: var(--radius-md);
+      cursor: pointer;
+      font-family: inherit;
+      color: var(--text-inverse);
+      transition: all var(--duration-normal) var(--ease-out);
+    }
+    .btn-record:hover { transform: translateY(-1px); }
+    .btn-record:active { transform: scale(0.97); }
+
+    .btn-stool {
+      background: var(--color-stool);
+      box-shadow: 0 2px 8px rgba(120,53,15,0.25);
+    }
+    .btn-stool:hover { background: var(--color-stool-hover); box-shadow: 0 4px 14px rgba(120,53,15,0.35); }
+
+    .btn-urine {
+      background: var(--color-urine);
+      box-shadow: 0 2px 8px rgba(180,83,9,0.25);
+    }
+    .btn-urine:hover { background: var(--color-urine-hover); box-shadow: 0 4px 14px rgba(180,83,9,0.35); }
+
+    .btn-danger {
+      background: transparent;
+      color: var(--text-tertiary);
+      border: none;
+      font-size: 12px;
+      font-weight: 500;
+      padding: 8px 16px;
+      border-radius: var(--radius-full);
+      transition: all var(--duration-fast) var(--ease-out);
+    }
+    .btn-danger:hover { color: var(--color-danger); background: var(--color-danger-light); }
+
+    /* ============================================
+       Stats Overview Cards
+       ============================================ */
+    .stats-overview {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 12px;
+      margin-bottom: 20px;
+      animation: slideUp 0.5s var(--ease-out) 0.05s both;
+    }
+    .stat-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-light);
+      border-radius: var(--radius-md);
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      transition: all var(--duration-normal) var(--ease-out);
+      cursor: default;
+    }
+    .stat-card:hover {
+      box-shadow: var(--shadow-md);
+      transform: translateY(-2px);
+      border-color: var(--border-default);
+    }
+    .stat-card .stat-icon { font-size: 20px; margin-bottom: 2px; }
+    .stat-card .stat-label { font-size: 12px; font-weight: 500; color: var(--text-tertiary); text-transform: uppercase; letter-spacing: 0.5px; }
+    .stat-card .stat-value { font-size: 28px; font-weight: 700; color: var(--text-primary); letter-spacing: -1px; line-height: 1; }
+    .stat-card .stat-sub { font-size: 11px; color: var(--text-tertiary); }
+    .stat-card.stool-card .stat-value { color: var(--color-stool); }
+    .stat-card.urine-card .stat-value { color: var(--color-urine); }
+    .stat-card.trend-card .stat-value { color: var(--color-primary); }
+    .stat-card.streak-card .stat-value { color: var(--color-success); }
+
+    @media (max-width: 767px) {
+      .stats-overview { grid-template-columns: repeat(2, 1fr); gap: 8px; }
+      .stat-card { padding: 12px; }
+      .stat-card .stat-value { font-size: 24px; }
+    }
+
+    /* ============================================
+       Main Layout — Refined Proportions
+       ============================================ */
+    .main {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 16px;
+      margin-bottom: 16px;
+    }
+    @media (min-width: 768px) {
+      .main { grid-template-columns: 1fr 340px; }
+    }
+    @media (min-width: 1024px) {
+      .main { grid-template-columns: 1fr 360px; }
+    }
+
+    /* ============================================
+       Card Base
+       ============================================ */
+    .card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-light);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-sm);
+      transition: box-shadow var(--duration-normal) var(--ease-out);
+    }
+    .card:hover { box-shadow: var(--shadow-md); }
+
+    /* ============================================
+       Calendar Section
+       ============================================ */
+    .calendar-section { padding: 18px 20px; animation: slideUp 0.5s var(--ease-out) 0.1s both; }
+
+    .calendar-header-row {
+      display: none;
+    }
+
+    .weekdays {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      text-align: center;
+      margin-bottom: 8px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid var(--border-light);
+    }
+    .weekdays span {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--text-tertiary);
+      text-transform: uppercase;
+      letter-spacing: 0.3px;
+      padding: 4px 0;
+    }
+
+    .calendar-grid {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      gap: 3px;
+    }
+
+    /* Calendar Cell — Pill Design */
+    .calendar-cell {
+      aspect-ratio: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      border-radius: var(--radius-full);
+      cursor: pointer;
+      font-size: 14px;
+      font-weight: 500;
+      min-height: 40px;
+      position: relative;
+      user-select: none;
+      color: var(--text-primary);
+      transition: all var(--duration-normal) var(--ease-out);
+      border: 2px solid transparent;
+    }
+    .calendar-cell:hover {
+      background: var(--color-primary-light);
+      border-color: rgba(99,102,241,0.2);
+      transform: scale(1.08);
+    }
+    .calendar-cell:active { transform: scale(0.95); }
+    .calendar-cell:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+
+    .calendar-cell.other-month {
+      color: var(--text-tertiary);
+      opacity: 0.4;
+    }
+    .calendar-cell.other-month:hover { opacity: 0.6; background: var(--bg-hover); border-color: transparent; }
+
+    .calendar-cell.today {
+      background: var(--color-primary-light) !important;
+      color: var(--color-primary) !important;
+      font-weight: 700;
+      border-color: var(--color-primary) !important;
+      box-shadow: 0 0 0 1px var(--color-primary-light);
+    }
+
+    .calendar-cell.selected {
+      background: linear-gradient(135deg, var(--color-primary), var(--color-secondary)) !important;
+      color: var(--text-inverse) !important;
+      font-weight: 700;
+      box-shadow: 0 4px 12px rgba(99,102,241,0.3);
+      border-color: transparent !important;
+      transform: scale(1.05);
+    }
+    .calendar-cell.selected.today {
+      box-shadow: 0 4px 12px rgba(99,102,241,0.3), 0 0 0 3px rgba(99,102,241,0.15);
+    }
+
+    /* Calendar Badge — Record count */
+    .calendar-badge {
+      position: absolute;
+      top: 3px; right: 3px;
+      min-width: 16px; height: 16px;
+      border-radius: var(--radius-full);
+      background: var(--color-primary);
+      color: white;
+      font-size: 10px;
+      font-weight: 700;
+      display: flex; align-items: center; justify-content: center;
+      padding: 0 4px;
+      line-height: 1;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.15);
+    }
+    .calendar-cell.selected .calendar-badge {
+      background: rgba(255,255,255,0.3);
+      color: white;
+    }
+
+    /* Calendar Dots — Refined indicators */
+    .calendar-dots {
+      display: flex;
+      gap: 3px;
+      align-items: center;
+      justify-content: center;
+      margin-top: 1px;
+    }
+    .dot { width: 5px; height: 5px; border-radius: 50%; flex-shrink: 0; }
+    .dot-stool { background: var(--color-stool); }
+    .dot-urine { background: var(--color-urine); }
+    .calendar-cell.selected .dot-stool { background: rgba(255,255,255,0.8); }
+    .calendar-cell.selected .dot-urine { background: rgba(255,255,255,0.8); }
+
+    /* Legend */
+    .legend {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      margin-top: 12px;
+      padding-top: 10px;
+      border-top: 1px solid var(--border-light);
+      font-size: 11px;
+      color: var(--text-tertiary);
+    }
+    .legend-item { display: flex; align-items: center; gap: 4px; }
+    .legend-item .dot { width: 7px; height: 7px; }
+
+    /* ============================================
+       Detail Panel — Modern Compact Design
+       ============================================ */
+    .detail-panel {
+      padding: 18px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      animation: slideUp 0.5s var(--ease-out) 0.15s both;
+    }
+
+    #detailDate {
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--text-primary);
+      letter-spacing: -0.2px;
+    }
+
+    .detail-actions-row {
+      display: flex;
+      gap: 10px;
+    }
+
+    #detailSummary {
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--text-secondary);
+      padding: 10px 14px;
+      background: var(--bg-subtle);
+      border-radius: var(--radius-sm);
+      text-align: center;
+      letter-spacing: -0.1px;
+    }
+
+    .detail-list {
+      max-height: 240px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      flex: 1;
+    }
+    .detail-list::-webkit-scrollbar { width: 4px; }
+    .detail-list::-webkit-scrollbar-thumb { background: var(--border-default); border-radius: 2px; }
+
+    .detail-list .empty-state {
+      text-align: center;
+      color: var(--text-tertiary);
+      padding: 36px 0;
+      font-size: 13px;
+      line-height: 1.8;
+    }
+
+    /* Record Item — Refined */
+    .record-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 12px;
+      border-radius: var(--radius-sm);
+      font-size: 13px;
+      transition: all var(--duration-fast) var(--ease-out);
+      animation: scaleIn 0.25s var(--ease-out) both;
+    }
+    .record-item:hover { background: var(--bg-hover); }
+    .record-item .record-icon {
+      width: 32px; height: 32px;
+      border-radius: var(--radius-xs);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 14px; flex-shrink: 0;
+    }
+    .record-item .record-icon.stool { background: var(--color-stool-bg); }
+    .record-item .record-icon.urine { background: var(--color-urine-bg); }
+    .record-item .record-time {
+      color: var(--text-tertiary);
+      font-size: 11px;
+      font-family: var(--font-mono);
+      flex-shrink: 0;
+    }
+    .record-item .record-type { flex: 1; font-weight: 500; }
+    .record-item .record-delete {
+      background: none; border: none;
+      cursor: pointer;
+      color: var(--text-tertiary);
+      font-size: 15px;
+      width: 28px; height: 28px;
+      border-radius: var(--radius-xs);
+      display: flex; align-items: center; justify-content: center;
+      transition: all var(--duration-fast) var(--ease-out);
+      opacity: 0;
+    }
+    .record-item:hover .record-delete { opacity: 1; }
+    .record-item .record-delete:hover { color: var(--color-danger); background: var(--color-danger-light); }
+    .record-item .record-delete:focus-visible { opacity: 1; outline: 2px solid var(--color-danger); outline-offset: 1px; }
+
+    .record-type.stool { color: var(--color-stool); }
+    .record-type.urine { color: var(--color-urine); }
+
+    /* ============================================
+       Chart Section — Elevated Data Display
+       ============================================ */
+    .chart-section {
+      padding: 18px 20px;
+      margin-bottom: 16px;
+      animation: slideUp 0.5s var(--ease-out) 0.2s both;
+    }
+
+    .chart-section-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 14px;
+    }
+    .chart-tabs {
+      display: flex;
+      gap: 4px;
+      background: var(--bg-subtle);
+      border-radius: var(--radius-full);
+      padding: 3px;
+    }
+    .chart-tab {
+      padding: 7px 16px;
+      cursor: pointer;
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--text-secondary);
+      border: none;
+      border-radius: var(--radius-full);
+      transition: all var(--duration-normal) var(--ease-out);
+      background: transparent;
+      font-family: inherit;
+      white-space: nowrap;
+    }
+    .chart-tab:hover { color: var(--text-primary); }
+    .chart-tab:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+    .chart-tab.active {
+      background: var(--bg-card);
+      color: var(--color-primary);
+      font-weight: 600;
+      box-shadow: var(--shadow-xs);
+    }
+
+    .chart-container { height: 300px; position: relative; }
+    .chart-container canvas { width: 100% !important; height: 100% !important; }
+
+    /* ============================================
+       Footer
+       ============================================ */
+    .footer {
+      display: flex;
+      justify-content: center;
+      padding: 8px 0 24px;
+      animation: fadeIn var(--duration-slow) var(--ease-out) 0.25s both;
+    }
+
+    /* ============================================
+       Mobile — Touch-Optimized
+       ============================================ */
+    @media (max-width: 767px) {
+      .app { padding: 12px 14px; }
+
+      .header { padding: 12px 14px; border-radius: var(--radius-md); }
+      .header h1 { font-size: 16px; }
+      .header-logo { width: 32px; height: 32px; font-size: 16px; }
+
+      .calendar-section { padding: 14px; }
+      .calendar-cell { font-size: 13px; min-height: 36px; }
+      .calendar-badge { min-width: 14px; height: 14px; font-size: 9px; }
+
+      .detail-panel { padding: 14px; }
+      .btn-record { min-height: 50px; font-size: 15px; }
+      .detail-list { max-height: 180px; }
+
+      .chart-section { padding: 14px; }
+      .chart-container { height: 250px; }
+      .chart-tab { padding: 6px 12px; font-size: 12px; }
+
+      .record-item .record-delete { opacity: 1; }
+    }
+
+    @media (max-width: 400px) {
+      .app { padding: 8px; }
+      .header { flex-direction: column; align-items: stretch; gap: 10px; }
+      .header-brand { justify-content: center; }
+      .month-nav { justify-content: center; }
+      .btn-export { align-self: center; }
+      .stats-overview { grid-template-columns: repeat(2, 1fr); }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <!-- Header -->
+    <header class="header">
+      <div class="header-brand">
+        <div class="header-logo">🚽</div>
+        <h1>如厕记录</h1>
+      </div>
+      <div class="month-nav">
+        <button class="btn btn-icon" id="prevMonth" aria-label="上个月">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M10 12L6 8l4-4" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+        <span id="monthLabel">2026年5月</span>
+        <button class="btn btn-icon" id="nextMonth" aria-label="下个月">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M6 4l4 4-4 4" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+      </div>
+      <button class="btn btn-export" id="exportBtn">
+        <svg width="14" height="14" viewBox="0 0 16 16" fill="none"><path d="M8 10V2M8 2L5 5m3-3l3 3M3 10v3a1 1 0 001 1h8a1 1 0 001-1v-3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        导出CSV
+      </button>
+    </header>
+
+    <!-- Stats Overview -->
+    <div class="stats-overview" id="statsOverview">
+      <div class="stat-card stool-card">
+        <div class="stat-icon">💩</div>
+        <div class="stat-label">今日大便</div>
+        <div class="stat-value" id="statStool">0</div>
+        <div class="stat-sub">次</div>
+      </div>
+      <div class="stat-card urine-card">
+        <div class="stat-icon">💧</div>
+        <div class="stat-label">今日小便</div>
+        <div class="stat-value" id="statUrine">0</div>
+        <div class="stat-sub">次</div>
+      </div>
+      <div class="stat-card trend-card">
+        <div class="stat-icon">📊</div>
+        <div class="stat-label">本周总计</div>
+        <div class="stat-value" id="statWeek">0</div>
+        <div class="stat-sub">次</div>
+      </div>
+      <div class="stat-card streak-card">
+        <div class="stat-icon">🔥</div>
+        <div class="stat-label">连续记录</div>
+        <div class="stat-value" id="statStreak">0</div>
+        <div class="stat-sub">天</div>
+      </div>
+    </div>
+
+    <!-- Main Content: Calendar + Detail Panel -->
+    <main class="main">
+      <!-- Calendar Section -->
+      <section class="calendar-section card">
+        <div class="weekdays" id="weekdays">
+          <span>日</span><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span>
+        </div>
+        <div class="calendar-grid" id="calendarGrid">
+          <!-- Calendar cells rendered by JS -->
+        </div>
+        <div class="legend">
+          <span class="legend-item"><span class="dot dot-stool"></span> 大便</span>
+          <span class="legend-item"><span class="dot dot-urine"></span> 小便</span>
+        </div>
+      </section>
+
+      <!-- Detail Panel -->
+      <aside class="detail-panel card" id="detailPanel">
+        <span id="detailDate">请选择日期</span>
+        <div class="detail-actions-row">
+          <button class="btn-record btn-stool" id="addStool">💩 大便</button>
+          <button class="btn-record btn-urine" id="addUrine">💧 小便</button>
+        </div>
+        <div id="detailSummary"></div>
+        <div class="detail-list" id="detailList">
+          <div class="empty-state">暂无记录<br>点击上方按钮添加</div>
+        </div>
+      </aside>
+    </main>
+
+    <!-- Chart Section -->
+    <section class="chart-section card">
+      <div class="chart-section-header">
+        <div class="chart-tabs" role="tablist">
+          <button class="chart-tab active" data-view="daily" role="tab">📊 每日</button>
+          <button class="chart-tab" data-view="weekly" role="tab">📅 每周</button>
+          <button class="chart-tab" data-view="monthly" role="tab">📆 每月</button>
+        </div>
+      </div>
+      <div class="chart-container">
+        <canvas id="chartCanvas"></canvas>
+      </div>
+    </section>
+
+    <!-- Footer -->
+    <footer class="footer">
+      <button class="btn btn-danger" id="clearAllBtn">清除全部数据</button>
+    </footer>
+  </div>
+
+  <script>
+    // ==================== 常量与配置 ====================
+    const STORAGE_KEY = 'bm-tracker-records';
+
+    // ==================== 状态管理 ====================
+    const now = new Date();
+    const state = {
+      currentYear: now.getFullYear(),
+      currentMonth: now.getMonth(),       // 0-indexed
+      selectedDate: formatDate(now),      // "YYYY-MM-DD"
+      records: [],                        // Record[]
+      chartView: 'daily',                 // "daily" | "weekly" | "monthly"
+      chartInstance: null                 // Chart.js 实例
+    };
+
+    // ==================== 工具函数 ====================
+    function formatDate(date) {
+      const y = date.getFullYear();
+      const m = String(date.getMonth() + 1).padStart(2, '0');
+      const d = String(date.getDate()).padStart(2, '0');
+      return `${y}-${m}-${d}`;
+    }
+
+    function formatTime(ts) {
+      const d = new Date(ts);
+      return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+    }
+
+    function generateId() {
+      return 'r_' + Date.now() + '_' + Math.random().toString(36).substring(2, 8);
+    }
+
+    function getWeekNumber(date) {
+      const d = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
+      const dayNum = d.getUTCDay() || 7;
+      d.setUTCDate(d.getUTCDate() + 4 - dayNum);
+      const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
+      return Math.ceil((((d - yearStart) / 86400000) + 1) / 7);
+    }
+
+    // ==================== 存储操作 ====================
+    function loadRecords() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          state.records = JSON.parse(raw);
+        }
+      } catch (e) {
+        console.warn('数据加载失败，使用空数据', e);
+        state.records = [];
+      }
+    }
+
+    function saveRecords() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state.records));
+      } catch (e) {
+        alert('存储空间不足，请导出数据后清理旧记录');
+      }
+    }
+
+    function clearAllRecords() {
+      if (confirm('确定要清空全部记录吗？此操作不可撤销。')) {
+        state.records = [];
+        saveRecords();
+        renderAll();
+      }
+    }
+
+    // ==================== 记录操作 ====================
+    function addRecordOnDate(type, dateStr) {
+      const record = {
+        id: generateId(),
+        type: type,
+        timestamp: new Date(dateStr + 'T12:00:00').getTime(),
+        date: dateStr
+      };
+      state.records.push(record);
+      saveRecords();
+    }
+
+    // Modified addRecord — delegates to addRecordOnDate
+    function addRecord(type) {
+      addRecordOnDate(type, formatDate(new Date()));
+    }
+
+    function deleteRecord(id) {
+      state.records = state.records.filter(r => r.id !== id);
+      saveRecords();
+    }
+
+    function getRecordsByDate(date) {
+      return state.records
+        .filter(r => r.date === date)
+        .sort((a, b) => b.timestamp - a.timestamp);  // new first
+    }
+
+    function getDateSummary(date) {
+      const dayRecords = getRecordsByDate(date);
+      return {
+        stool: dayRecords.filter(r => r.type === 'stool').length,
+        urine: dayRecords.filter(r => r.type === 'urine').length
+      };
+    }
+
+    function getRecordsInRange(startDate, endDate) {
+      return state.records.filter(r => r.date >= startDate && r.date <= endDate);
+    }
+
+    // ==================== 日历渲染 ====================
+    function renderWeekdays() {
+      const days = ['日', '一', '二', '三', '四', '五', '六'];
+      const container = document.getElementById('weekdays');
+      container.innerHTML = days.map(d => `<span>${d}</span>`).join('');
+    }
+
+    function getDaysInMonth(year, month) {
+      return new Date(year, month + 1, 0).getDate();
+    }
+
+    function getFirstDayOfMonth(year, month) {
+      return new Date(year, month, 1).getDay(); // 0=Sunday
+    }
+
+    function getRecordCount(dateStr) {
+      const dayRecords = state.records.filter(r => r.date === dateStr);
+      return { stool: dayRecords.filter(r => r.type === 'stool').length, urine: dayRecords.filter(r => r.type === 'urine').length, total: dayRecords.length };
+    }
+
+    function getRecordDot(dateStr) {
+      const counts = getRecordCount(dateStr);
+      if (counts.total === 0) return '';
+      let dots = '<div class="calendar-dots">';
+      if (counts.stool > 0) dots += '<span class="dot dot-stool"></span>';
+      if (counts.urine > 0) dots += '<span class="dot dot-urine"></span>';
+      dots += '</div>';
+      return dots;
+    }
+
+    function getRecordBadge(dateStr) {
+      const counts = getRecordCount(dateStr);
+      if (counts.total === 0) return '';
+      return `<span class="calendar-badge">${counts.total}</span>`;
+    }
+
+    function renderCalendar() {
+      const grid = document.getElementById('calendarGrid');
+      const today = formatDate(new Date());
+      const daysInMonth = getDaysInMonth(state.currentYear, state.currentMonth);
+      const firstDay = getFirstDayOfMonth(state.currentYear, state.currentMonth);
+      const prevMonthDays = getDaysInMonth(state.currentYear, state.currentMonth - 1);
+
+      const prevMonth = state.currentMonth === 0 ? 11 : state.currentMonth - 1;
+      const prevYear = state.currentMonth === 0 ? state.currentYear - 1 : state.currentYear;
+
+      let html = '';
+
+      for (let i = firstDay - 1; i >= 0; i--) {
+        const day = prevMonthDays - i;
+        const dateStr = `${prevYear}-${String(prevMonth + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+        html += `<div class="calendar-cell other-month" data-date="${dateStr}">
+          <span class="date-num">${day}</span>${getRecordDot(dateStr)}
+        </div>`;
+      }
+
+      for (let day = 1; day <= daysInMonth; day++) {
+        const dateStr = `${state.currentYear}-${String(state.currentMonth + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+        const isToday = dateStr === today ? ' today' : '';
+        const isSelected = dateStr === state.selectedDate ? ' selected' : '';
+        html += `<div class="calendar-cell${isToday}${isSelected}" data-date="${dateStr}">
+          ${getRecordBadge(dateStr)}<span class="date-num">${day}</span>${getRecordDot(dateStr)}
+        </div>`;
+      }
+
+      const totalCells = firstDay + daysInMonth;
+      const remaining = totalCells % 7 === 0 ? 0 : 7 - (totalCells % 7);
+      const nextMonth = state.currentMonth === 11 ? 0 : state.currentMonth + 1;
+      const nextYear = state.currentMonth === 11 ? state.currentYear + 1 : state.currentYear;
+      for (let day = 1; day <= remaining; day++) {
+        const dateStr = `${nextYear}-${String(nextMonth + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+        html += `<div class="calendar-cell other-month" data-date="${dateStr}">
+          <span class="date-num">${day}</span>${getRecordDot(dateStr)}
+        </div>`;
+      }
+
+      grid.innerHTML = html;
+
+      document.getElementById('monthLabel').textContent =
+        `${state.currentYear}年${state.currentMonth + 1}月`;
+    }
+
+    function changeMonth(delta) {
+      state.currentMonth += delta;
+      if (state.currentMonth > 11) {
+        state.currentMonth = 0;
+        state.currentYear++;
+      } else if (state.currentMonth < 0) {
+        state.currentMonth = 11;
+        state.currentYear--;
+      }
+    }
+
+    function selectDate(dateStr) {
+      state.selectedDate = dateStr;
+    }
+
+    function handleCalendarClick(e) {
+      const cell = e.target.closest('.calendar-cell');
+      if (!cell) return;
+      const dateStr = cell.dataset.date;
+      if (!dateStr) return;
+
+      // Clicking other-month cells also switches the month
+      if (cell.classList.contains('other-month')) {
+        const [y, m] = dateStr.split('-').map(Number);
+        state.currentYear = y;
+        state.currentMonth = m - 1;
+      }
+
+      selectDate(dateStr);
+      renderAll();
+    }
+
+    // ==================== 详情面板渲染 ====================
+    function renderDetailPanel() {
+      const dateStr = state.selectedDate;
+      const summary = getDateSummary(dateStr);
+      const dayRecords = getRecordsByDate(dateStr);
+
+      const d = new Date(dateStr + 'T00:00:00');
+          const weekdays = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+      document.getElementById('detailDate').innerHTML =
+        `<span style="opacity:0.6">${d.getMonth() + 1}月${d.getDate()}日</span> ${weekdays[d.getDay()]}`;
+
+      document.getElementById('detailSummary').innerHTML =
+        `<span style="display:flex;justify-content:center;gap:12px">
+          <span>💩 <strong style="color:var(--color-stool)">${summary.stool}</strong> 次</span>
+          <span style="color:var(--border-default)">·</span>
+          <span>💧 <strong style="color:var(--color-urine)">${summary.urine}</strong> 次</span>
+        </span>`;
+
+      const listEl = document.getElementById('detailList');
+      if (dayRecords.length === 0) {
+        listEl.innerHTML = '<div class="empty-state">✨ 今天还没有记录<br><span style="font-size:11px;color:var(--text-tertiary)">点击上方按钮开始记录</span></div>';
+      } else {
+        listEl.innerHTML = dayRecords.map(r => {
+          const isStool = r.type === 'stool';
+          const icon = isStool ? '💩' : '💧';
+          const typeLabel = isStool ? '大便' : '小便';
+          return `<div class="record-item">
+            <div class="record-icon ${r.type}">${icon}</div>
+            <span class="record-time">${formatTime(r.timestamp)}</span>
+            <span class="record-type ${r.type}">${typeLabel}</span>
+            <button class="record-delete" data-id="${r.id}" title="删除">
+              <svg width="12" height="12" viewBox="0 0 16 16" fill="none"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+            </button>
+          </div>`;
+        }).join('');
+      }
+    }
+
+    function handleDetailClick(e) {
+      const delBtn = e.target.closest('.record-delete');
+      if (delBtn) {
+        const id = delBtn.dataset.id;
+        if (id) {
+          deleteRecord(id);
+          renderAll();
+        }
+        return;
+      }
+
+      if (e.target.closest('#addStool')) {
+        const today = formatDate(new Date());
+        if (state.selectedDate !== today) {
+          if (!confirm(`你选择的日期是 ${state.selectedDate}，确定要添加记录吗？`)) return;
+        }
+        addRecordOnDate('stool', state.selectedDate);
+        renderAll();
+        return;
+      }
+      if (e.target.closest('#addUrine')) {
+        const today = formatDate(new Date());
+        if (state.selectedDate !== today) {
+          if (!confirm(`你选择的日期是 ${state.selectedDate}，确定要添加记录吗？`)) return;
+        }
+        addRecordOnDate('urine', state.selectedDate);
+        renderAll();
+        return;
+      }
+    }
+
+    // ==================== 图表渲染 ====================
+    const CHART_COLORS = {
+      stool: '#78350F',
+      stoolAlpha: 'rgba(120,53,15,0.15)',
+      urine: '#B45309',
+      urineAlpha: 'rgba(180,83,9,0.15)',
+      grid: '#F1F5F9',
+      text: '#94A3B8'
+    };
+
+    function getCommonChartOptions() {
+      return {
+        responsive: true,
+        maintainAspectRatio: false,
+        interaction: { mode: 'index', intersect: false },
+        plugins: {
+          legend: { position: 'top', labels: { usePointStyle: true, pointStyleWidth: 8, padding: 20, font: { family: "'-apple-system','BlinkMacSystemFont','Segoe UI',sans-serif", size: 12 }, color: '#64748B' } }
+        },
+        scales: {
+          x: { grid: { display: false }, ticks: { color: CHART_COLORS.text, font: { size: 11 } } },
+          y: { beginAtZero: true, grid: { color: CHART_COLORS.grid }, ticks: { color: CHART_COLORS.text, font: { size: 11 }, stepSize: 1 }, border: { display: false } }
+        }
+      };
+    }
+
+    function destroyChart() {
+      if (state.chartInstance) { state.chartInstance.destroy(); state.chartInstance = null; }
+    }
+
+    function renderChart() {
+      destroyChart();
+      switch (state.chartView) {
+        case 'daily': return renderDailyChart();
+        case 'weekly': return renderWeeklyChart();
+        case 'monthly': return renderMonthlyChart();
+      }
+    }
+
+    function renderDailyChart() {
+      const daysInMonth = getDaysInMonth(state.currentYear, state.currentMonth);
+      const labels = [], stoolData = [], urineData = [];
+      for (let day = 1; day <= daysInMonth; day++) {
+        const dateStr = `${state.currentYear}-${String(state.currentMonth + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+        const s = getDateSummary(dateStr);
+        labels.push(day + '日'); stoolData.push(s.stool); urineData.push(s.urine);
+      }
+      const ctx = document.getElementById('chartCanvas').getContext('2d');
+      state.chartInstance = new Chart(ctx, {
+        type: 'bar',
+        data: {
+          labels,
+          datasets: [
+            { label: '大便', data: stoolData, backgroundColor: CHART_COLORS.stool, borderRadius: 6, borderSkipped: false },
+            { label: '小便', data: urineData, backgroundColor: CHART_COLORS.urine, borderRadius: 6, borderSkipped: false }
+          ]
+        },
+        options: getCommonChartOptions()
+      });
+    }
+
+    function renderWeeklyChart() {
+      const today = new Date();
+      const weeks = [], stoolData = [], urineData = [];
+      for (let i = 3; i >= 0; i--) {
+        const weekStart = new Date(today);
+        weekStart.setDate(today.getDate() - today.getDay() - i * 7);
+        const weekEnd = new Date(weekStart);
+        weekEnd.setDate(weekStart.getDate() + 6);
+        weeks.push(`${weekStart.getMonth() + 1}/${weekStart.getDate()}-${weekEnd.getMonth() + 1}/${weekEnd.getDate()}`);
+        const range = getRecordsInRange(formatDate(weekStart), formatDate(weekEnd));
+        stoolData.push(range.filter(r => r.type === 'stool').length);
+        urineData.push(range.filter(r => r.type === 'urine').length);
+      }
+      const ctx = document.getElementById('chartCanvas').getContext('2d');
+      state.chartInstance = new Chart(ctx, {
+        type: 'bar',
+        data: {
+          labels: weeks,
+          datasets: [
+            { label: '大便', data: stoolData, backgroundColor: CHART_COLORS.stool, borderRadius: 6, borderSkipped: false },
+            { label: '小便', data: urineData, backgroundColor: CHART_COLORS.urine, borderRadius: 6, borderSkipped: false }
+          ]
+        },
+        options: getCommonChartOptions()
+      });
+    }
+
+    function renderMonthlyChart() {
+      const today = new Date();
+      const labels = [], stoolData = [], urineData = [];
+      for (let i = 5; i >= 0; i--) {
+        const d = new Date(today.getFullYear(), today.getMonth() - i, 1);
+        const year = d.getFullYear(), month = d.getMonth();
+        labels.push(`${year}年${month + 1}月`);
+        const startDate = `${year}-${String(month + 1).padStart(2, '0')}-01`;
+        const endDay = getDaysInMonth(year, month);
+        const endDate = `${year}-${String(month + 1).padStart(2, '0')}-${String(endDay).padStart(2, '0')}`;
+        const range = getRecordsInRange(startDate, endDate);
+        stoolData.push(range.filter(r => r.type === 'stool').length);
+        urineData.push(range.filter(r => r.type === 'urine').length);
+      }
+      const ctx = document.getElementById('chartCanvas').getContext('2d');
+      state.chartInstance = new Chart(ctx, {
+        type: 'line',
+        data: {
+          labels,
+          datasets: [
+            { label: '大便', data: stoolData, borderColor: CHART_COLORS.stool, backgroundColor: CHART_COLORS.stoolAlpha, fill: true, tension: 0.4, pointRadius: 4, pointBackgroundColor: CHART_COLORS.stool, borderWidth: 2 },
+            { label: '小便', data: urineData, borderColor: CHART_COLORS.urine, backgroundColor: CHART_COLORS.urineAlpha, fill: true, tension: 0.4, pointRadius: 4, pointBackgroundColor: CHART_COLORS.urine, borderWidth: 2 }
+          ]
+        },
+        options: getCommonChartOptions()
+      });
+    }
+
+    function switchChartView(view) {
+      state.chartView = view;
+      document.querySelectorAll('.chart-tab').forEach(tab => {
+        tab.classList.toggle('active', tab.dataset.view === view);
+      });
+      renderChart();
+    }
+
+    // ==================== CSV 导出 ====================
+    function exportCSV() {
+      if (state.records.length === 0) {
+        alert('没有记录可导出');
+        return;
+      }
+
+      const sorted = [...state.records].sort((a, b) => a.timestamp - b.timestamp);
+
+      let csv = '﻿日期,时间,类型\n'; // BOM for Excel Chinese support
+      sorted.forEach(r => {
+        const typeLabel = r.type === 'stool' ? '大便' : '小便';
+        csv += `${r.date},${formatTime(r.timestamp)},${typeLabel}\n`;
+      });
+
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `如厕记录_${formatDate(new Date())}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }
+
+    // ==================== 渲染总入口 ====================
+    function updateStatsOverview() {
+      const todayStr = formatDate(new Date());
+      const todaySummary = getDateSummary(todayStr);
+
+      document.getElementById('statStool').textContent = todaySummary.stool;
+      document.getElementById('statUrine').textContent = todaySummary.urine;
+
+      // Week total
+      const nowDate = new Date();
+      const weekStart = new Date(nowDate);
+      weekStart.setDate(nowDate.getDate() - nowDate.getDay());
+      const weekRecords = getRecordsInRange(formatDate(weekStart), todayStr);
+      const weekTotal = weekRecords.length;
+      document.getElementById('statWeek').textContent = weekTotal;
+
+      // Streak — consecutive days with records
+      let streak = 0;
+      const checkDate = new Date();
+      while (true) {
+        const dateStr = formatDate(checkDate);
+        const dayRecords = getRecordsByDate(dateStr);
+        if (dayRecords.length > 0) { streak++; checkDate.setDate(checkDate.getDate() - 1); }
+        else break;
+      }
+      document.getElementById('statStreak').textContent = streak;
+    }
+
+    function renderAll() {
+      renderCalendar();
+      renderDetailPanel();
+      updateStatsOverview();
+      renderChart();
+    }
+
+    // ==================== 事件绑定 ====================
+    function bindEvents() {
+      document.getElementById('prevMonth').addEventListener('click', () => {
+        changeMonth(-1);
+        renderAll();
+      });
+      document.getElementById('nextMonth').addEventListener('click', () => {
+        changeMonth(1);
+        renderAll();
+      });
+
+      document.getElementById('calendarGrid').addEventListener('click', handleCalendarClick);
+
+      document.getElementById('detailPanel').addEventListener('click', handleDetailClick);
+
+      document.querySelectorAll('.chart-tab').forEach(tab => {
+        tab.addEventListener('click', () => {
+          switchChartView(tab.dataset.view);
+        });
+      });
+
+      document.getElementById('exportBtn').addEventListener('click', exportCSV);
+
+      document.getElementById('clearAllBtn').addEventListener('click', clearAllRecords);
+    }
+
+    // ==================== 初始化 ====================
+    function init() {
+      loadRecords();
+      renderWeekdays();
+      renderAll();
+      bindEvents();
+    }
+
+    document.addEventListener('DOMContentLoaded', init);
+  </script>
+  <script>
+    // ==================== PWA Service Worker 注册 ====================
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('/service-worker.js')
+          .then((registration) => {
+            console.log('[PWA] Service Worker registered:', registration.scope);
+            // Check for updates
+            registration.addEventListener('updatefound', () => {
+              const newWorker = registration.installing;
+              if (newWorker) {
+                newWorker.addEventListener('statechange', () => {
+                  if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
+                    console.log('[PWA] Update available — refresh to apply');
+                  }
+                });
+              }
+            });
+          })
+          .catch((err) => {
+            console.warn('[PWA] Service Worker registration failed:', err);
+          });
+      });
+    }
+  </script>
+</body>
+</html>
